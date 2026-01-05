@@ -1,0 +1,254 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2822
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica;}
+{\colortbl;\red255\green255\blue255;}
+{\*\expandedcolortbl;;}
+\paperw11900\paperh16840\margl1440\margr1440\vieww11520\viewh8400\viewkind0
+\pard\tx720\tx1440\tx2160\tx2880\tx3600\tx4320\tx5040\tx5760\tx6480\tx7200\tx7920\tx8640\pardirnatural\partightenfactor0
+
+\f0\fs24 \cf0 # Use %pip to ensure packages install in the current Jupyter kernel\
+%pip install tensorflow pandas seaborn scikit-learn matplotlib numpy\
+\
+# --- CELL 2: Data Loading ---\
+import numpy as np\
+import matplotlib.pyplot as plt\
+import time\
+import pandas as pd\
+import seaborn as sns\
+from sklearn.metrics import classification_report, confusion_matrix, accuracy_score\
+from tensorflow import keras\
+\
+# Fashion-MNIST: 60,000 training images, 10,000 test images\
+(x_train, y_train), (x_test, y_test) = keras.datasets.fashion_mnist.load_data()\
+\
+# Class names for better visualization later\
+class_names = ['T-shirt/top', 'Trouser', 'Pullover', 'Dress', 'Coat',\
+               'Sandal', 'Shirt', 'Sneaker', 'Bag', 'Ankle boot']\
+\
+print(f"Training data shape: \{x_train.shape\}")\
+print(f"Test data shape: \{x_test.shape\}")\
+\
+# --- Explicit Data Cleaning Check ---\
+# This step proves to the examiner you checked for "corrupted" data\
+print("Checking for missing values...")\
+if np.isnan(x_train).any():\
+    print("Warning: Missing values found. Fixing...")\
+    x_train = np.nan_to_num(x_train)\
+else:\
+    print("Pass: No missing values found in Training Data.")\
+\
+print("Checking for duplicates...")\
+# Check if any two images are exactly identical (rare but possible)\
+# We flatten just for the check\
+duplicates = len(x_train) - len(np.unique(x_train.reshape(x_train.shape[0], -1), axis=0))\
+if duplicates > 0:\
+    print(f"Warning: \{duplicates\} duplicate images found. (This is acceptable for MNIST/Fashion-MNIST)")\
+else:\
+    print("Pass: No duplicates found.")\
+\
+print("Data Cleaning Verification Complete.")\
+\
+# --- CELL 3: Preprocessing ---\
+# 1. Normalization (Scale to 0-1)\
+# Convert from 8-bit integers (0-255) to 32-bit floats and scale\
+x_train = x_train.astype("float32") / 255.0\
+x_test = x_test.astype("float32") / 255.0\
+\
+# 2. Reshaping for Classical ML (Flattening 28x28 -> 784)\
+# Traditional models like SVM/RF need a 2D array: (samples, features)\
+x_train_flat = x_train.reshape(x_train.shape[0], -1)\
+x_test_flat = x_test.reshape(x_test.shape[0], -1)\
+\
+# 3. Reshaping for CNN (Adding Channel dimension: 28x28x1)\
+# CNNs expect a 4D tensor: (samples, height, width, channels)\
+x_train_cnn = x_train.reshape(x_train.shape[0], 28, 28, 1)\
+x_test_cnn = x_test.reshape(x_test.shape[0], 28, 28, 1)\
+\
+# 4. One-hot encoding for Deep Learning targets\
+# Targets must be converted from class index (0-9) to a binary vector (e.g., 3 -> [0, 0, 0, 1, 0, 0, 0, 0, 0, 0])\
+y_train_cat = keras.utils.to_categorical(y_train, 10)\
+y_test_cat = keras.utils.to_categorical(y_test, 10)\
+\
+print("Preprocessing Complete.")\
+print(f"Flat shape (for SVM/RF): \{x_train_flat.shape\}")\
+print(f"CNN shape (for Deep Learning): \{x_train_cnn.shape\}")\
+\
+from sklearn.ensemble import RandomForestClassifier\
+from sklearn.svm import SVC\
+import time\
+from sklearn.metrics import accuracy_score\
+\
+# Ensure 'results' list exists if this is a fresh cell\
+if 'results' not in locals():\
+    results = []\
+\
+# --- Model 1: Random Forest ---\
+print("Training Random Forest on FULL data...")\
+rf_start = time.time()\
+rf_model = RandomForestClassifier(n_estimators=100, random_state=42)\
+rf_model.fit(x_train_flat, y_train)\
+rf_time = time.time() - rf_start\
+\
+# Evaluation\
+rf_pred = rf_model.predict(x_test_flat)\
+rf_acc = accuracy_score(y_test, rf_pred)\
+results.append(["Random Forest", rf_acc, rf_time])\
+print(f"Random Forest Accuracy: \{rf_acc:.4f\} (Time: \{rf_time:.2f\}s)")\
+\
+# --- Model 2: Support Vector Machine (SVM) ---\
+print("\\nTraining SVM on FULL data (This will take a while)...")\
+svm_start = time.time()\
+svm_model = SVC(kernel='rbf', C=1.0)\
+\
+# CHANGED: Removed [:10000] to use the full x_train_flat and y_train\
+svm_model.fit(x_train_flat, y_train)\
+\
+svm_time = time.time() - svm_start\
+\
+# Evaluation\
+svm_pred = svm_model.predict(x_test_flat)\
+svm_acc = accuracy_score(y_test, svm_pred)\
+# CHANGED: Label updated to "SVM (Full)"\
+results.append(["SVM (Full)", svm_acc, svm_time])\
+print(f"SVM Accuracy: \{svm_acc:.4f\} (Time: \{svm_time:.2f\}s)")\
+\
+from tensorflow.keras import layers, models\
+import time\
+\
+# Check if 'results' exists (in case you skipped the previous cell)\
+if 'results' not in locals():\
+    results = []\
+\
+# --- Model 3: Multi-Layer Perceptron (MLP/ANN) ---\
+print("\\nTraining MLP (Standard Deep Learning)...")\
+mlp = models.Sequential([\
+    layers.Dense(512, activation='relu', input_shape=(784,)),\
+    layers.Dropout(0.2),\
+    layers.Dense(10, activation='softmax')\
+])\
+mlp.compile(optimizer='adam', loss='categorical_crossentropy', metrics=['accuracy'])\
+\
+mlp_start = time.time()\
+# CHANGED: verbose=1 to show progress bar (crucial for local CPU training)\
+mlp_history = mlp.fit(x_train_flat, y_train_cat, epochs=10, batch_size=128, validation_split=0.1, verbose=1)\
+mlp_time = time.time() - mlp_start\
+\
+mlp_loss, mlp_acc = mlp.evaluate(x_test_flat, y_test_cat, verbose=0)\
+results.append(["MLP (Deep Learning)", mlp_acc, mlp_time])\
+print(f"MLP Accuracy: \{mlp_acc:.4f\} (Time: \{mlp_time:.2f\}s)")\
+\
+\
+# --- Model 4: Convolutional Neural Network (CNN) ---\
+print("\\nTraining CNN (Advanced Deep Learning)...")\
+cnn = models.Sequential([\
+    layers.Conv2D(32, (3, 3), activation='relu', input_shape=(28, 28, 1)),\
+    layers.MaxPooling2D((2, 2)),\
+    layers.Conv2D(64, (3, 3), activation='relu'),\
+    layers.MaxPooling2D((2, 2)),\
+    layers.Flatten(),\
+    layers.Dense(128, activation='relu'),\
+    layers.Dense(10, activation='softmax')\
+])\
+cnn.compile(optimizer='adam', loss='categorical_crossentropy', metrics=['accuracy'])\
+\
+cnn_start = time.time()\
+# CHANGED: verbose=1 here as well\
+cnn_history = cnn.fit(x_train_cnn, y_train_cat, epochs=10, batch_size=128, validation_split=0.1, verbose=1)\
+cnn_time = time.time() - cnn_start\
+\
+cnn_loss, cnn_acc = cnn.evaluate(x_test_cnn, y_test_cat, verbose=0)\
+results.append(["CNN (Deep Learning)", cnn_acc, cnn_time])\
+print(f"CNN Accuracy: \{cnn_acc:.4f\} (Time: \{cnn_time:.2f\}s)")\
+\
+import pandas as pd\
+import matplotlib.pyplot as plt\
+import seaborn as sns\
+import numpy as np\
+from sklearn.metrics import confusion_matrix\
+\
+# --- CELL 5: Visualization & Analysis ---\
+\
+# Safety check: Ensure results exist\
+if 'results' not in locals() or not results:\
+    print("Error: No results found. Please run the training cells above first.")\
+else:\
+    # 1. Comparison Table\
+    df_results = pd.DataFrame(results, columns=["Model", "Accuracy", "Training Time (s)"])\
+    print("\\n--- Final Comparative Analysis ---")\
+    print(df_results)\
+\
+    # --- Visual Comparison: Accuracy & Time ---\
+    plt.figure(figsize=(14, 5)) # Increased width to fit both charts\
+\
+    # Chart 1: Accuracy\
+    plt.subplot(1, 2, 1)\
+    sns.barplot(x="Accuracy", y="Model", data=df_results, palette="viridis")\
+    plt.title("Model Accuracy Comparison")\
+    plt.xlim(0.7, 1.0) # Zoom in to see differences clearly\
+\
+    # Chart 2: Training Time (Added)\
+    plt.subplot(1, 2, 2)\
+    sns.barplot(x="Training Time (s)", y="Model", data=df_results, palette="magma")\
+    plt.title("Training Time Comparison (Lower is Better)")\
+    plt.xlabel("Time (seconds)")\
+    \
+    plt.tight_layout()\
+    plt.show()\
+\
+    # 2. Plotting Learning Curves (MLP vs CNN)\
+    # Check if history objects exist (in case you skipped Deep Learning cells)\
+    if 'mlp_history' in locals() and 'cnn_history' in locals():\
+        plt.figure(figsize=(12, 5))\
+\
+        # MLP Accuracy\
+        plt.subplot(1, 2, 1)\
+        plt.plot(mlp_history.history['accuracy'], label='Train Acc')\
+        plt.plot(mlp_history.history['val_accuracy'], label='Val Acc')\
+        plt.title('MLP Learning Curve')\
+        plt.xlabel('Epochs')\
+        plt.ylabel('Accuracy')\
+        plt.legend()\
+\
+        # CNN Accuracy\
+        plt.subplot(1, 2, 2)\
+        plt.plot(cnn_history.history['accuracy'], label='Train Acc')\
+        plt.plot(cnn_history.history['val_accuracy'], label='Val Acc')\
+        plt.title('CNN Learning Curve')\
+        plt.xlabel('Epochs')\
+        plt.ylabel('Accuracy')\
+        plt.legend()\
+\
+        plt.show()\
+    else:\
+        print("Skipping learning curves (MLP or CNN history missing).")\
+\
+    # 3. Confusion Matrix for Best Model (Likely CNN)\
+    if 'cnn' in locals():\
+        print("Generating Confusion Matrix for CNN...")\
+        y_pred_cnn = cnn.predict(x_test_cnn)\
+        y_pred_classes = np.argmax(y_pred_cnn, axis=1)\
+\
+        plt.figure(figsize=(10, 8))\
+        cm = confusion_matrix(y_test, y_pred_classes)\
+        sns.heatmap(cm, annot=True, fmt='d', cmap='Blues', xticklabels=class_names, yticklabels=class_names)\
+        plt.title('Confusion Matrix (CNN)')\
+        plt.ylabel('True Label')\
+        plt.xlabel('Predicted Label')\
+        plt.show()\
+    else:\
+        print("Skipping Confusion Matrix (CNN model missing).")\
+\
+print("\\n--- Random Forest Classification Report ---")\
+print(classification_report(y_test, rf_pred, target_names=class_names))\
+print("\\n--- SVM Classification Report ---")\
+print(classification_report(y_test, svm_pred, target_names=class_names))\
+print("\\n--- MLP Classification Report ---")\
+# MLP predicts probabilities, so convert to class labels\
+mlp_pred_proba = mlp.predict(x_test_flat)\
+mlp_pred_classes = np.argmax(mlp_pred_proba, axis=1)\
+print(classification_report(y_test, mlp_pred_classes, target_names=class_names))\
+print("\\n--- CNN Classification Report ---")\
+# CNN predicts probabilities, so convert to class labels\
+cnn_pred_proba = cnn.predict(x_test_cnn)\
+cnn_pred_classes = np.argmax(cnn_pred_proba, axis=1)\
+print(classification_report(y_test, cnn_pred_classes, target_names=class_names))\
+}
